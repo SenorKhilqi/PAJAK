@@ -1,0 +1,246 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ─── ENUMS ────────────────────────────────────────────────────────────────────
+
+enum ProductType {
+  SKT // Sigaret Kretek Tangan
+  TIS // Tembakau Iris Sayatan
+}
+
+enum ContentUnit {
+  BATANG
+  GRAM
+}
+
+enum DocStatus {
+  DRAFT
+  FINAL
+  CANCELLED
+}
+
+enum UserRole {
+  ADMIN      // input transaksi harian
+  SUPERVISOR // approve, kunci periode, export semua laporan
+  VIEWER     // lihat laporan saja
+}
+
+enum StickEntryType {
+  OPENING_BALANCE // Saldo awal periode (migrasi dari Excel)
+  RECEIVED        // Penerimaan pita cukai dari Bea Cukai
+  RETURNED        // Pengembalian pita cukai ke Bea Cukai
+}
+
+// ─── MASTER DATA ─────────────────────────────────────────────────────────────
+
+/// Profil perusahaan — disimpan sekali, dipakai di header semua laporan cetak
+model CompanyProfile {
+  id        String   @id @default(cuid())
+  name      String
+  nppbkc    String   // Nomor Pokok Pengusaha Barang Kena Cukai
+  npwp      String
+  address   String
+  city      String   @default("")
+  phone     String   @default("")
+  updatedAt DateTime @updatedAt
+  updatedBy String   @default("")
+}
+
+/// Varian produk — sumber dinamis pengganti 3 baris hard-code di Excel
+model ProductVariant {
+  id             String      @id @default(cuid())
+  code           String      @unique // e.g. "SKT-PRI-12", "TIS-PAD-60", "TIS-PAD-75"
+  productType    ProductType
+  brand          String      // e.g. "PRIMAVERA", "PADUD 06 Special"
+  contentPerPack Decimal     // isi per kemasan (batang / gram)
+  contentUnit    ContentUnit
+  hje            Decimal     // Harga Jual Eceran
+  exciseTariff   Decimal     // tarif cukai per satuan (Rp)
+  sortOrder      Int         @default(0)         // urutan tampilan di form & laporan
+  isActive       Boolean     @default(true)
+  createdAt      DateTime    @default(now())
+
+  productionEntries ProductionEntry[]
+  affixingEvents    AffixingEvent[]
+  salesEntries      SalesEntry[]
+  stickEntries      ExciseStickEntry[]
+}
+
+// ─── INPUT UTAMA — setara sheet CK4C ─────────────────────────────────────────
+
+/// Dokumen produksi — 1 dokumen = 1 set produksi (bisa banyak varian)
+model ProductionDocument {
+  id           String    @id @default(cuid())
+  docNumber    String    @unique // format: CK4C-YYYY-NNN (auto-generated)
+  date         DateTime
+  status       DocStatus @default(DRAFT)
+  notes        String    @default("")
+  cancelReason String    @default("")
+  cancelledAt  DateTime?
+  cancelledBy  String?
+
+  createdAt DateTime @default(now())
+  createdBy String
+  updatedAt DateTime @updatedAt
+  updatedBy String   @default("")
+
+  entries        ProductionEntry[]
+  affixingEvents AffixingEvent[]
+
+  @@index([date])
+  @@index([status])
+}
+
+/// Satu baris per varian per dokumen — setara 1 baris di sheet CK4C
+model ProductionEntry {
+  id         String @id @default(cuid())
+  documentId String
+  variantId  String
+  packCount  Int    // Jumlah kemasan (I) — input admin
+  // totalContent = packCount × variant.contentPerPack — TIDAK disimpan, dihitung on-the-fly
+
+  document ProductionDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  variant  ProductVariant     @relation(fields: [variantId], references: [id])
+
+  @@unique([documentId, variantId])
+  @@index([variantId])
+}
+
+// ─── CSCK-9: KARTU STOK BARANG JADI ─────────────────────────────────────────
+
+/// Event pelekatan pita cukai ke kemasan
+/// Barang bergerak dari saldo "Belum Dilekati" → "Sudah Dilekati"
+model AffixingEvent {
+  id         String   @id @default(cuid())
+  variantId  String
+  documentId String?  // opsional: hubungkan ke dokumen produksi tertentu
+  date       DateTime
+  packCount  Int      // jumlah kemasan yang dilekati pita
+  notes      String   @default("")
+
+  variant  ProductVariant      @relation(fields: [variantId], references: [id])
+  document ProductionDocument? @relation(fields: [documentId], references: [id])
+
+  createdAt DateTime @default(now())
+  createdBy String
+
+  @@index([variantId, date])
+}
+
+/// Transaksi penjualan / pengeluaran barang jadi (keluar dari "Sudah Dilekati")
+model SalesEntry {
+  id        String   @id @default(cuid())
+  variantId String
+  date      DateTime
+  packCount Int      // jumlah kemasan terjual / keluar
+  reference String   @default("") // nomor faktur / surat jalan
+  notes     String   @default("")
+
+  variant ProductVariant @relation(fields: [variantId], references: [id])
+
+  createdAt DateTime @default(now())
+  createdBy String
+
+  @@index([variantId, date])
+}
+
+// ─── CSCK-3: KARTU STOK PITA CUKAI ──────────────────────────────────────────
+
+/// Mutasi stok pita cukai non-produksi:
+/// - Saldo awal (migrasi dari Excel)
+/// - Penerimaan dari Bea Cukai
+/// - Pengembalian ke Bea Cukai
+/// Pemakaian pita (= packCount dari ProductionEntry) dihitung otomatis via query
+model ExciseStickEntry {
+  id        String         @id @default(cuid())
+  variantId String
+  date      DateTime
+  entryType StickEntryType
+  quantity  Int            // jumlah pita
+  reference String         @default("") // nomor surat Bea Cukai / referensi
+  notes     String         @default("")
+
+  variant ProductVariant @relation(fields: [variantId], references: [id])
+
+  createdAt DateTime @default(now())
+  createdBy String
+
+  @@index([variantId, date])
+}
+
+// ─── PERIODE PELAPORAN ────────────────────────────────────────────────────────
+
+/// Supervisor mengunci data per bulan — setelah dikunci, tidak ada transaksi baru
+model ReportingPeriod {
+  id       String    @id @default(cuid())
+  year     Int
+  month    Int       // 1-12
+  lockedAt DateTime?
+  lockedBy String?
+
+  @@unique([year, month])
+}
+
+// ─── AUTH — better-auth required schema ──────────────────────────────────────
+
+model User {
+  id            String   @id @default(cuid())
+  name          String
+  email         String   @unique
+  emailVerified Boolean  @default(false)
+  image         String?
+  role          UserRole @default(VIEWER)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  sessions Session[]
+  accounts Account[]
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  issuer                String?
+}
+
+model Verification {
+  id         String    @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime? @default(now())
+  updatedAt  DateTime? @updatedAt
+}
