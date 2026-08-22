@@ -11,7 +11,8 @@ import {
   Wallet,
   FileText,
   FileBox,
-  FileKey
+  FileKey,
+  Database
 } from "lucide-react";
 
 const navItems = [
@@ -65,6 +66,15 @@ const navItems = [
     href: "/reports/csck3",
     icon: <FileKey className="w-5 h-5" />,
   },
+  {
+    label: "Data Master",
+    href: "#",
+    icon: <Database className="w-5 h-5" />,
+    children: [
+      { label: "Data Merek", href: "/master/variants" },
+      { label: "Data Perusahaan", href: "/settings" }
+    ]
+  }
 ];
 
 interface SidebarProps {
@@ -87,14 +97,14 @@ function Sidebar({ onClose }: SidebarProps) {
       {/* Logo */}
       <div className="p-4 border-b border-[hsl(var(--border))]">
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-lg bg-blue-500/20 border border-blue-500/30 flex items-center justify-center shrink-0">
-            <svg className="w-4 h-4 text-blue-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <div className="w-8 h-8 rounded-lg bg-blue-100 border border-blue-200 flex items-center justify-center shrink-0">
+            <svg className="w-4 h-4 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5}
                 d="M9 12h3.75M9 15h3.75M9 18h3.75m3 .75H18a2.25 2.25 0 002.25-2.25V6.108c0-1.135-.845-2.098-1.976-2.192a48.424 48.424 0 00-1.123-.08m-5.801 0c-.065.21-.1.433-.1.664 0 .414.336.75.75.75h4.5a.75.75 0 00.75-.75 2.25 2.25 0 00-.1-.664m-5.8 0A2.251 2.251 0 0113.5 2.25H15c1.012 0 1.867.668 2.15 1.586m-5.8 0c-.376.023-.75.05-1.124.08C9.095 4.01 8.25 4.973 8.25 6.108V19.5a2.25 2.25 0 002.25 2.25h.75" />
             </svg>
           </div>
           <div>
-            <div className="font-bold text-sm text-white">CKPro</div>
+            <div className="font-bold text-sm text-gray-900">CKPro</div>
             <div className="text-xs text-[hsl(var(--muted-foreground))]">Sistem Cukai</div>
           </div>
         </div>
@@ -114,12 +124,12 @@ function Sidebar({ onClose }: SidebarProps) {
                   className={cn(
                     "w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors",
                     isGroupActive
-                      ? "text-white bg-[hsl(var(--secondary))]"
-                      : "text-[hsl(var(--muted-foreground))] hover:text-white hover:bg-[hsl(var(--secondary))]"
+                      ? "text-gray-900 bg-gray-100"
+                      : "text-gray-500 hover:text-gray-900 hover:bg-gray-100"
                   )}
                   aria-expanded={expandedGroup === item.label}
                 >
-                  <span className={isGroupActive ? "text-blue-400" : ""}>{item.icon}</span>
+                  <span className={isGroupActive ? "text-blue-600" : ""}>{item.icon}</span>
                   <span className="flex-1 text-left">{item.label}</span>
                   <svg
                     className={cn("w-4 h-4 transition-transform", expandedGroup === item.label ? "rotate-90" : "")}
@@ -129,7 +139,7 @@ function Sidebar({ onClose }: SidebarProps) {
                   </svg>
                 </button>
                 {expandedGroup === item.label && (
-                  <div className="ml-4 mt-1 space-y-1 border-l border-[hsl(var(--border))] pl-3">
+                  <div className="ml-4 mt-1 space-y-1 border-l border-gray-200 pl-3">
                     {item.children.map((child) => (
                       <Link
                         key={child.href}
@@ -138,8 +148,8 @@ function Sidebar({ onClose }: SidebarProps) {
                         className={cn(
                           "block px-3 py-1.5 rounded-lg text-sm transition-colors",
                           pathname.startsWith(child.href)
-                            ? "text-blue-400 bg-blue-500/10"
-                            : "text-[hsl(var(--muted-foreground))] hover:text-white hover:bg-[hsl(var(--secondary))]"
+                            ? "text-blue-600 bg-blue-50"
+                            : "text-gray-500 hover:text-gray-900 hover:bg-gray-100"
                         )}
                       >
                         {child.label}
@@ -159,11 +169,11 @@ function Sidebar({ onClose }: SidebarProps) {
               className={cn(
                 "flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors",
                 isActive
-                  ? "text-white bg-blue-500/20 border border-blue-500/20"
-                  : "text-[hsl(var(--muted-foreground))] hover:text-white hover:bg-[hsl(var(--secondary))]"
+                  ? "text-gray-900 bg-gray-100"
+                  : "text-gray-500 hover:text-gray-900 hover:bg-gray-100"
               )}
             >
-              <span className={isActive ? "text-blue-400" : ""}>{item.icon}</span>
+              <span className={isActive ? "text-blue-600" : ""}>{item.icon}</span>
               {item.label}
             </Link>
           );

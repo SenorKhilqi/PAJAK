@@ -1,109 +1,164 @@
-/**
- * API Route: GET /api/reports/csck9
- *
- * Kartu Stok Barang Jadi (CSCK-9) per varian.
- * Menggabungkan 3 sumber: ProductionEntry, AffixingEvent, SalesEntry.
- * Saldo "Belum Dilekati" dan "Sudah Dilekati" dihitung terpisah.
- */
-import { NextRequest } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { auth } from "@/lib/auth";
-import {
-  calculateFinishedGoods,
-  type FinishedGoodsTx,
-} from "@/lib/calculations/finished-goods";
 
 export async function GET(request: NextRequest) {
   const session = await auth.api.getSession({ headers: request.headers });
   if (!session) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const { searchParams } = request.nextUrl;
-  const variantId = searchParams.get("variantId");
-  const dateFrom = searchParams.get("dateFrom");
-  const dateTo = searchParams.get("dateTo");
+  const searchParams = request.nextUrl.searchParams;
+  const productType = searchParams.get("productType");
+  const contentPerPack = searchParams.get("contentPerPack");
+  const year = parseInt(searchParams.get("year") || String(new Date().getFullYear()));
+  const month = parseInt(searchParams.get("month") || String(new Date().getMonth() + 1));
 
-  if (!variantId) {
-    return Response.json({ error: "variantId wajib diisi" }, { status: 400 });
+  if (!productType || !contentPerPack) {
+    return NextResponse.json({ error: "productType and contentPerPack are required" }, { status: 400 });
   }
 
-  const dateFilter = {
-    ...(dateFrom ? { gte: new Date(dateFrom) } : {}),
-    ...(dateTo ? { lte: new Date(dateTo) } : {}),
-  };
-
-  // Ambil 3 jenis transaksi secara paralel
-  const [productions, affixings, sales, variant] = await Promise.all([
-    db.productionEntry.findMany({
-      where: {
-        variantId,
-        document: { date: dateFilter },
-      },
-      include: {
-        document: { select: { docNumber: true, date: true, status: true } },
-      },
-      orderBy: [{ document: { date: "asc" } }, { id: "asc" }],
-    }),
-    db.affixingEvent.findMany({
-      where: { variantId, date: dateFilter },
-      orderBy: [{ date: "asc" }, { id: "asc" }],
-    }),
-    db.salesEntry.findMany({
-      where: { variantId, date: dateFilter },
-      orderBy: [{ date: "asc" }, { id: "asc" }],
-    }),
-    db.productVariant.findUnique({
-      where: { id: variantId },
-      select: { brand: true, productType: true, contentUnit: true },
-    }),
-  ]);
-
-  // Gabungkan dan urutkan berdasarkan tanggal, lalu tipe (PRODUCTION < AFFIXING < SALES)
-  const txTypeOrder = { PRODUCTION: 0, AFFIXING: 1, SALES: 2 };
-
-  const transactions: FinishedGoodsTx[] = [
-    ...productions.map((p) => ({
-      id: `prod-${p.id}`,
-      date: p.document.date,
-      reference: p.document.docNumber,
-      txType: "PRODUCTION" as const,
-      packCount: p.packCount,
-      isCancelled: p.document.status === "CANCELLED",
-    })),
-    ...affixings.map((a) => ({
-      id: `aff-${a.id}`,
-      date: a.date,
-      reference: `LEKAT-${a.id.slice(-6).toUpperCase()}`,
-      txType: "AFFIXING" as const,
-      packCount: a.packCount,
-      isCancelled: false,
-    })),
-    ...sales.map((s) => ({
-      id: `sale-${s.id}`,
-      date: s.date,
-      reference: s.reference || `JUAL-${s.id.slice(-6).toUpperCase()}`,
-      txType: "SALES" as const,
-      packCount: s.packCount,
-      isCancelled: false,
-    })),
-  ].sort((a, b) => {
-    const dateDiff = a.date.getTime() - b.date.getTime();
-    if (dateDiff !== 0) return dateDiff;
-    return txTypeOrder[a.txType] - txTypeOrder[b.txType];
+  const variant = await db.productVariant.findFirst({
+    where: { 
+      productType: productType as any,
+      contentPerPack: Number(contentPerPack)
+    }
   });
 
-  const rows = calculateFinishedGoods(transactions);
-  const lastRow = rows[rows.length - 1];
+  if (!variant) {
+    return NextResponse.json({ error: "Variant not found" }, { status: 404 });
+  }
 
-  return Response.json({
-    variantId,
-    variant,
-    rows,
-    summary: {
-      currentBalanceUnaffixed: lastRow?.balanceUnaffixed ?? 0,
-      currentBalanceAffixed: lastRow?.balanceAffixed ?? 0,
-      totalBalance: (lastRow?.balanceUnaffixed ?? 0) + (lastRow?.balanceAffixed ?? 0),
-    },
+  const startDate = new Date(year, month - 1, 1);
+  const endDate = new Date(year, month, 0, 23, 59, 59, 999);
+
+  // 1. Get AffixingEvents (Pemasukan)
+  const affixingEvents = await db.affixingEvent.findMany({
+    where: {
+      variantId: variant.id,
+      date: { gte: startDate, lte: endDate }
+    }
   });
+
+  const affixingByDate: Record<string, any> = {};
+  for (const entry of affixingEvents) {
+    const dateStr = entry.date.toISOString().split("T")[0];
+    if (!affixingByDate[dateStr]) {
+      affixingByDate[dateStr] = { packCount: 0, notes: "" };
+    }
+    affixingByDate[dateStr].packCount += entry.packCount;
+    if (entry.notes) affixingByDate[dateStr].notes = entry.notes;
+  }
+
+  // 2. Get SalesEntries (Pengeluaran)
+  const salesEntries = await db.salesEntry.findMany({
+    where: {
+      variantId: variant.id,
+      date: { gte: startDate, lte: endDate }
+    }
+  });
+
+  const salesByDate: Record<string, any> = {};
+  for (const entry of salesEntries) {
+    const dateStr = entry.date.toISOString().split("T")[0];
+    if (!salesByDate[dateStr]) {
+      salesByDate[dateStr] = { packCount: 0, notes: "" };
+    }
+    salesByDate[dateStr].packCount += entry.packCount;
+    if (entry.notes) salesByDate[dateStr].notes = entry.notes;
+  }
+
+  // 3. Get Previous Balance (Saldo Awal) in packs
+  const pastAffixing = await db.affixingEvent.aggregate({
+    _sum: { packCount: true },
+    where: { variantId: variant.id, date: { lt: startDate } }
+  });
+  
+  const pastSales = await db.salesEntry.aggregate({
+    _sum: { packCount: true },
+    where: { variantId: variant.id, date: { lt: startDate } }
+  });
+
+  const initialBalancePacks = (pastAffixing._sum.packCount || 0) - (pastSales._sum.packCount || 0);
+
+  return NextResponse.json({
+    data: {
+      variant,
+      initialBalancePacks,
+      affixingByDate,
+      salesByDate
+    }
+  });
+}
+
+export async function POST(request: NextRequest) {
+  const session = await auth.api.getSession({ headers: request.headers });
+  if (!session) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  try {
+    const body = await request.json();
+    const { variantId, date, type, packCount, notes } = body;
+    const entryDate = new Date(date);
+    const userId = session.user.id;
+    const count = Number(packCount) || 0;
+
+    if (type === "AFFIXING") {
+      // Find existing for this date
+      const existing = await db.affixingEvent.findFirst({
+        where: { variantId, date: {
+          gte: new Date(entryDate.getFullYear(), entryDate.getMonth(), entryDate.getDate()),
+          lt: new Date(entryDate.getFullYear(), entryDate.getMonth(), entryDate.getDate() + 1)
+        }}
+      });
+
+      if (existing) {
+        await db.affixingEvent.update({
+          where: { id: existing.id },
+          data: { packCount: count, notes: notes || "" }
+        });
+      } else {
+        await db.affixingEvent.create({
+          data: {
+            variantId,
+            date: entryDate,
+            packCount: count,
+            notes: notes || "",
+            createdBy: userId
+          }
+        });
+      }
+    } else if (type === "SALES") {
+      // Find existing for this date
+      const existing = await db.salesEntry.findFirst({
+        where: { variantId, date: {
+          gte: new Date(entryDate.getFullYear(), entryDate.getMonth(), entryDate.getDate()),
+          lt: new Date(entryDate.getFullYear(), entryDate.getMonth(), entryDate.getDate() + 1)
+        }}
+      });
+
+      if (existing) {
+        await db.salesEntry.update({
+          where: { id: existing.id },
+          data: { packCount: count, notes: notes || "" }
+        });
+      } else {
+        await db.salesEntry.create({
+          data: {
+            variantId,
+            date: entryDate,
+            packCount: count,
+            notes: notes || "",
+            createdBy: userId
+          }
+        });
+      }
+    }
+
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error("Error saving CSCK9:", error);
+    return NextResponse.json({ error: "Failed to save data" }, { status: 500 });
+  }
 }

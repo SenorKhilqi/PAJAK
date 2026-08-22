@@ -7,6 +7,8 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { redirect } from "next/navigation";
 import { formatNumber } from "@/lib/utils";
+import Link from "next/link";
+import { Plus } from "lucide-react";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "Master Varian Produk" };
@@ -28,87 +30,98 @@ export default async function VariantsPage() {
   });
 
   return (
-    <div className="max-w-5xl space-y-6">
-      <div className="flex items-center justify-between">
+    <div className="space-y-6 max-w-full">
+      <div className="flex items-center justify-between bg-white p-4 rounded-xl border border-gray-100 shadow-sm">
         <div>
-          <h1 className="text-2xl font-bold text-white">Master Varian Produk</h1>
-          <p className="text-[hsl(var(--muted-foreground))] text-sm mt-1">
+          <h1 className="text-xl font-bold text-gray-900">Master Varian Produk</h1>
+          <p className="text-gray-500 text-sm mt-0.5">
             Kelola daftar varian produk yang dapat dipilih saat input produksi.
           </p>
         </div>
         {isSupervisor && (
-          <a
+          <Link
             href="/master/variants/new"
-            className="flex items-center gap-2 px-4 py-2 bg-blue-500 hover:bg-blue-400 text-white rounded-lg text-sm font-medium transition-colors"
+            className="flex items-center gap-2 px-4 py-2 bg-[#0066ff] hover:bg-blue-600 text-white rounded-lg text-sm font-medium transition-colors"
           >
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-            </svg>
+            <Plus className="w-4 h-4" />
             Tambah Varian
-          </a>
+          </Link>
         )}
       </div>
 
-      <div className="glass-card overflow-hidden">
+      <div className="bg-white rounded-xl border border-gray-100 overflow-hidden shadow-sm">
         <div className="overflow-x-auto">
-          <table className="report-table">
-            <thead>
+          <table className="w-full text-sm text-left">
+            <thead className="bg-[#f8faff] text-[#6b7280] text-xs uppercase font-semibold">
               <tr>
-                <th>Kode</th>
-                <th>Jenis</th>
-                <th>Merek</th>
-                <th className="num">Isi / Kemasan</th>
-                <th className="num">HJE (Rp)</th>
-                <th className="num">Tarif Cukai</th>
-                <th className="num">Jml Transaksi</th>
-                <th>Status</th>
-                {isSupervisor && <th>Aksi</th>}
+                <th className="px-4 py-3 text-center border-b border-gray-200">KODE</th>
+                <th className="px-4 py-3 text-center border-b border-gray-200">JENIS</th>
+                <th className="px-4 py-3 text-center border-b border-gray-200">MEREK</th>
+                <th className="px-4 py-3 text-center border-b border-gray-200">ISI / KEMASAN</th>
+                <th className="px-4 py-3 text-center border-b border-gray-200">HJE (RP)</th>
+                <th className="px-4 py-3 text-center border-b border-gray-200">TARIF CUKAI</th>
+                <th className="px-4 py-3 text-center border-b border-gray-200">TRX</th>
+                <th className="px-4 py-3 text-center border-b border-gray-200">STATUS</th>
+                {isSupervisor && <th className="px-4 py-3 text-center border-b border-gray-200">AKSI</th>}
               </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-gray-100">
               {variants.map((v) => (
-                <tr key={v.id} className={v.isActive ? "" : "opacity-50"}>
-                  <td className="font-mono text-xs">{v.code}</td>
-                  <td>
-                    <span className={`badge ${v.productType === "SKT" ? "badge-blue" : "badge-green"}`}>
+                <tr key={v.id} className={`hover:bg-gray-50 transition-colors ${v.isActive ? "" : "opacity-50"}`}>
+                  <td className="px-4 py-3 text-center font-mono text-xs text-gray-600 border-r border-gray-100">{v.code}</td>
+                  <td className="px-4 py-3 text-center border-r border-gray-100">
+                    <span className={`inline-flex items-center justify-center px-2 py-1 rounded text-xs font-bold text-white ${v.productType === 'TIS' ? 'bg-[#00a651]' : 'bg-[#0082c6]'}`}>
                       {v.productType}
                     </span>
                   </td>
-                  <td className="font-medium">{v.brand}</td>
-                  <td className="num font-mono">
+                  <td className="px-4 py-3 text-center font-medium text-gray-800 border-r border-gray-100">{v.brand}</td>
+                  <td className="px-4 py-3 text-center text-gray-600 border-r border-gray-100">
                     {formatNumber(parseFloat(v.contentPerPack.toString()))} {v.contentUnit.toLowerCase()}
                   </td>
-                  <td className="num font-mono">{formatNumber(parseFloat(v.hje.toString()))}</td>
-                  <td className="num font-mono">{parseFloat(v.exciseTariff.toString()) > 0 ? formatNumber(parseFloat(v.exciseTariff.toString())) : "—"}</td>
-                  <td className="num font-mono">{v._count.productionEntries.toLocaleString("id-ID")}</td>
-                  <td>
-                    <span className={`badge ${v.isActive ? "badge-green" : "badge-gray"}`}>
+                  <td className="px-4 py-3 text-center text-gray-600 border-r border-gray-100">
+                    {formatNumber(parseFloat(v.hje.toString()))}
+                  </td>
+                  <td className="px-4 py-3 text-center text-gray-600 border-r border-gray-100">
+                    {parseFloat(v.exciseTariff.toString()) > 0 ? formatNumber(parseFloat(v.exciseTariff.toString())) : "—"}
+                  </td>
+                  <td className="px-4 py-3 text-center text-gray-600 border-r border-gray-100">
+                    {v._count.productionEntries.toLocaleString("id-ID")}
+                  </td>
+                  <td className="px-4 py-3 text-center border-r border-gray-100">
+                    <span className={`inline-flex items-center justify-center px-2 py-1 rounded text-xs font-bold text-white ${v.isActive ? "bg-green-500" : "bg-gray-400"}`}>
                       {v.isActive ? "Aktif" : "Non-aktif"}
                     </span>
                   </td>
                   {isSupervisor && (
-                    <td>
-                      <a
+                    <td className="px-4 py-3 text-center">
+                      <Link
                         href={`/master/variants/${v.id}/edit`}
-                        className="text-blue-400 hover:text-blue-300 text-sm transition-colors"
+                        className="text-blue-500 hover:text-blue-700 hover:underline text-sm font-medium transition-colors"
                       >
                         Edit
-                      </a>
+                      </Link>
                     </td>
                   )}
                 </tr>
               ))}
+              {variants.length === 0 && (
+                <tr>
+                  <td colSpan={9} className="text-center py-8 text-gray-500">Belum ada varian produk</td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
       </div>
 
-      <div className="glass-card p-4 text-sm text-[hsl(var(--muted-foreground))]">
-        <p className="font-medium text-white mb-1">ℹ️ Catatan:</p>
-        <ul className="list-disc list-inside space-y-1">
-          <li>Varian yang sudah punya transaksi tidak bisa dihapus — hanya bisa dinonaktifkan</li>
-          <li>Varian non-aktif tidak akan muncul di form input produksi</li>
-          <li>Perubahan kode varian akan mempengaruhi laporan — hati-hati mengubahnya</li>
+      <div className="bg-blue-50/50 p-4 rounded-xl border border-blue-100 text-sm text-blue-800 shadow-sm">
+        <p className="font-semibold mb-1 flex items-center gap-1.5">
+          <span className="text-blue-500">ℹ️</span> Catatan:
+        </p>
+        <ul className="list-disc list-inside space-y-1 ml-6 text-blue-700/80">
+          <li>Varian yang sudah punya transaksi tidak bisa dihapus — hanya bisa dinonaktifkan.</li>
+          <li>Varian non-aktif tidak akan muncul di form input produksi.</li>
+          <li>Perubahan kode varian akan mempengaruhi laporan — hati-hati mengubahnya.</li>
         </ul>
       </div>
     </div>

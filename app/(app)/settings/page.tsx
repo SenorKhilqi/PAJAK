@@ -60,20 +60,20 @@ export default function SettingsPage() {
 
   if (loading) {
     return <div className="animate-pulse space-y-4 max-w-2xl">
-      {[1,2,3,4].map(i => <div key={i} className="h-16 bg-[hsl(var(--muted))] rounded-lg" />)}
+      {[1,2,3,4].map(i => <div key={i} className="h-16 bg-gray-200 rounded-lg" />)}
     </div>;
   }
 
   return (
     <div className="max-w-2xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-white">Data Perusahaan</h1>
-        <p className="text-[hsl(var(--muted-foreground))] text-sm mt-1">
+      <div className="bg-white p-4 rounded-xl border border-gray-100 shadow-sm">
+        <h1 className="text-xl font-bold text-gray-900">Data Perusahaan</h1>
+        <p className="text-gray-500 text-sm mt-0.5">
           Data ini akan muncul di header semua laporan yang dicetak / di-export ke Bea Cukai.
         </p>
       </div>
 
-      <form onSubmit={handleSave} className="glass-card p-6 space-y-4">
+      <form onSubmit={handleSave} className="bg-white p-6 rounded-xl border border-gray-100 shadow-sm space-y-5">
         {[
           { id: "company-name", label: "Nama Perusahaan", field: "name" as const, placeholder: "CV. Contoh Tobacco" },
           { id: "company-nppbkc", label: "NPPBKC", field: "nppbkc" as const, placeholder: "000000-XXXXXXX" },
@@ -83,7 +83,7 @@ export default function SettingsPage() {
           { id: "company-phone", label: "Telepon", field: "phone" as const, placeholder: "0341-000000" },
         ].map(({ id, label, field, placeholder }) => (
           <div key={field}>
-            <label htmlFor={id} className="block text-sm font-medium text-[hsl(var(--muted-foreground))] mb-1.5">
+            <label htmlFor={id} className="block text-sm font-semibold text-gray-700 mb-1.5">
               {label}
             </label>
             <input
@@ -92,21 +92,19 @@ export default function SettingsPage() {
               value={profile?.[field] ?? ""}
               onChange={(e) => updateField(field, e.target.value)}
               placeholder={placeholder}
-              className="w-full px-3 py-2.5 rounded-lg bg-[hsl(var(--input))] border border-[hsl(var(--border))]
-                         text-white placeholder:text-[hsl(var(--muted-foreground))]
-                         focus:outline-none focus:ring-2 focus:ring-blue-500/50 text-sm"
+              className="w-full px-3 py-2.5 rounded-lg bg-white border border-gray-200 text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 transition-shadow text-sm shadow-sm"
             />
           </div>
         ))}
 
         {error && (
-          <div className="rounded-lg bg-red-500/10 border border-red-500/20 px-3 py-2.5 text-red-400 text-sm">
-            {error}
+          <div className="rounded-lg bg-red-50 border border-red-200 px-4 py-3 text-red-600 text-sm flex items-center gap-2 font-medium">
+            <span className="text-lg leading-none">⚠️</span> {error}
           </div>
         )}
         {saved && (
-          <div className="rounded-lg bg-green-500/10 border border-green-500/20 px-3 py-2.5 text-green-400 text-sm">
-            ✅ Data perusahaan berhasil disimpan.
+          <div className="rounded-lg bg-green-50 border border-green-200 px-4 py-3 text-green-700 text-sm flex items-center gap-2 font-medium">
+            <span className="text-lg leading-none">✅</span> Data perusahaan berhasil disimpan.
           </div>
         )}
 
@@ -114,8 +112,7 @@ export default function SettingsPage() {
           id="save-company-btn"
           type="submit"
           disabled={saving}
-          className="w-full py-2.5 bg-blue-500 hover:bg-blue-400 text-white rounded-lg text-sm font-medium
-                     disabled:opacity-60 transition-colors"
+          className="w-full py-2.5 bg-[#0066ff] hover:bg-blue-600 text-white rounded-lg text-sm font-semibold disabled:opacity-60 transition-colors shadow-sm mt-4"
         >
           {saving ? "Menyimpan..." : "Simpan Data Perusahaan"}
         </button>
